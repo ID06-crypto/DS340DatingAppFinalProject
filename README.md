@@ -25,6 +25,8 @@ It also includes a JSON backend for the live study with about 100 invited BU stu
 | `scripts/run_trial.py` | Tries a rater on a small sample of the real users and reports speed and scores |
 | `scripts/run_experiment.py` | Runs a long Jev baseline in parallel, with resuming and backups |
 | `scripts/backup_data.py` | Backs up both databases and exports a run's ratings |
+| `scripts/share_synthetic_data.py` | Packs the synthetic dataset into `shared-data/` for git, and unpacks it into `data/` |
+| `shared-data/` | Compressed copies of `data/main.db` and `data/personas.db`, with checksums. See [Getting the synthetic data](#getting-the-synthetic-data). |
 | `paths.py` | Where the current dataset is stored |
 | `scripts/generate_profiles.py` | Generates the original 10,000 profiles in the root `main.db` |
 | `Data Generation/` | The profile and persona generators, and the lists they sample from. `written_personas.py` builds the current dataset. |
@@ -46,6 +48,28 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+## Getting the synthetic data
+
+**Start here after cloning.** The databases aren't in git as `.db` files (`data/personas.db` is 224 MB, over GitHub's 100 MB limit). Compressed copies are in `shared-data/` instead. After installing, and again whenever you pull a newer snapshot, run:
+
+```bash
+python scripts/share_synthetic_data.py unpack          # first time
+python scripts/share_synthetic_data.py unpack --force  # to replace copies you already have
+```
+
+This writes the two files every script and notebook expects, checking each against its SHA-256 checksum:
+
+| File | What's in it |
+| --- | --- |
+| `data/main.db` | 2,000 synthetic BU students (`profiles`), their private gender preferences (`preferences`), and 100,099 ratings (`ratings`): the 99,999-rating random baseline (`run_id = 'random-baseline-100k'`) and a 100-rating trial. Scores are from 0 to 1. |
+| `data/personas.db` | Each user's hidden written persona (`personas`) and the rater's raw output for every rating (`rating_transcripts`). |
+
+Everything is synthetic: every profile has `agent = 1`, and there are no accounts or real people. The live study's data is never in git.
+
+**For training a model:** use `ProfileManager` (see [Running an experiment](#running-an-experiment)) or read the tables directly. Train on the public profiles and the ratings. **Don't give the model `personas.db`**: personas are the hidden ground truth the simulated users rated with, so a model that sees them is cheating. It's shared so experiments can be rerun and checked. `exports/user_splits.json` has the train and test users, and `notebooks/model_evaluation.ipynb` evaluates a model on held-out pairs (see [Evaluating a model](#evaluating-a-model)).
+
+**If you change the data** and want to share it, run `python scripts/share_synthetic_data.py pack` and commit `shared-data/`. It refuses to pack anything with a real profile or an account.
 
 ## Run the tests
 
@@ -298,6 +322,10 @@ from paths import MAIN_DB, PERSONA_DB
 manager = ProfileManager(MAIN_DB, PERSONA_DB)
 print(manager.get_persona(user_id).description)
 ```
+
+### Sharing the dataset with teammates
+
+See [Getting the synthetic data](#getting-the-synthetic-data): compressed copies are in `shared-data/`, and `scripts/share_synthetic_data.py` unpacks them into `data/`, or packs a new snapshot after you change the data.
 
 ### Regenerating the data
 

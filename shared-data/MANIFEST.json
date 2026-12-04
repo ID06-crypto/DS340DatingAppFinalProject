@@ -1,0 +1,18 @@
+{
+  "files": {
+    "main.db": {
+      "sha256": "5b08431b50f38df973d3ad5aa1942d3746a2fcd8302f7f6e8e8c7d8082ff36a4",
+      "bytes": 37482496,
+      "packed_bytes": 9373039
+    },
+    "personas.db": {
+      "sha256": "f089228f549f74633b72de029a96e048419b68688b5d64d7fde792e526aaf048",
+      "bytes": 225300480,
+      "packed_bytes": 40378437
+    }
+  },
+  "counts": {
+    "profiles": 2000,
+    "ratings": 100099
+  }
+}
