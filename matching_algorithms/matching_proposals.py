@@ -244,6 +244,9 @@ class TrainConfig:
     val_fraction: float = 0.1  # Held out for early stopping. 0 trains for all epochs.
     patience: int = 8
     message_fraction: float = 0.7  # GNN only: share of training edges used as messages each epoch.
+    # GNN only: share of users whose message edges are all dropped each epoch, so the model
+    # also learns to score users with no ratings yet (new users), as it must when scoring.
+    cold_user_fraction: float = 0.0
     n_gnn_layers: int = 1
     min_count: int = 2
     seed: int = 0
@@ -292,8 +295,19 @@ class AsymmetricScorer:
     def _graph(self, src, dst, score) -> RatingGraph | None:
         return RatingGraph.build(src, dst, score, len(self.ids)) if self.use_gnn else None
 
-    def fit(self, ratings: Iterable[Rating | Triple], epochs: int | None = None) -> AsymmetricScorer:
-        """Train from scratch on these ratings, then use all of them as the scoring graph."""
+    def fit(
+        self,
+        ratings: Iterable[Rating | Triple],
+        epochs: int | None = None,
+        val_ratings: Iterable[Rating | Triple] | None = None,
+    ) -> AsymmetricScorer:
+        """Train from scratch on these ratings, then use all of them as the scoring graph.
+
+        Early stopping watches val_ratings when given, and otherwise a random val_fraction
+        of the training ratings. Pass ratings among users who aren't in the training
+        ratings to stop where the model does best on new users: a random share of the
+        training ratings comes from the same users, so it rewards memorizing them.
+        """
         cfg = self.config
         torch.manual_seed(cfg.seed)
         gen = torch.Generator().manual_seed(cfg.seed)
@@ -301,9 +315,15 @@ class AsymmetricScorer:
         if len(y) == 0:
             raise ValueError("no ratings to train on")
 
-        perm = torch.randperm(len(y), generator=gen)
-        n_val = int(len(y) * cfg.val_fraction) if cfg.val_fraction > 0 and len(y) >= 50 else 0
-        val, train = perm[:n_val], perm[n_val:]
+        if val_ratings is not None:
+            val_src, val_dst, val_y = self._encode(val_ratings)
+            train = torch.arange(len(y))
+            n_val = len(val_y)
+        else:
+            perm = torch.randperm(len(y), generator=gen)
+            n_val = int(len(y) * cfg.val_fraction) if cfg.val_fraction > 0 and len(y) >= 50 else 0
+            val, train = perm[:n_val], perm[n_val:]
+            val_src, val_dst, val_y = src[val], dst[val], y[val]
 
         model = TwoTowerNet(self.featurizer.dim, cfg.dim, cfg.hidden, cfg.dropout, cfg.n_gnn_layers if self.use_gnn else 0)
         with torch.no_grad():
@@ -322,6 +342,9 @@ class AsymmetricScorer:
                 # model can't learn to read the answer off the graph.
                 n_msg = int(len(order) * cfg.message_fraction)
                 msg, sup = order[:n_msg], order[n_msg:]
+                if cfg.cold_user_fraction > 0:
+                    cold = torch.rand(len(self.ids), generator=gen) < cfg.cold_user_fraction
+                    msg = msg[~(cold[src[msg]] | cold[dst[msg]])]
                 graph = RatingGraph.build(src[msg], dst[msg], y[msg], len(self.ids))
             else:
                 sup, graph = order, None
@@ -340,7 +363,7 @@ class AsymmetricScorer:
                 model.eval()
                 with torch.no_grad():
                     emb = model.embed(self.x, train_graph)
-                    val_loss = F.binary_cross_entropy_with_logits(model.pair_logits(emb, src[val], dst[val]), y[val]).item()
+                    val_loss = F.binary_cross_entropy_with_logits(model.pair_logits(emb, val_src, val_dst), val_y).item()
                 record["val_bce"] = val_loss
                 if val_loss < best_loss - 1e-5:
                     best_loss, bad_epochs = val_loss, 0
