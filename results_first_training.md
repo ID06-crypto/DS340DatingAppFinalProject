@@ -1,6 +1,6 @@
 # Results: first training of the two-tower and two-tower + GNN models
 
-*Updated 2026-12-05. This version adds metrics for ranking and calibration and fixes how the models handle new users. Reproduce it with `python scripts/train_first_models.py --seeds 5` (about 4 minutes). Numbers are the mean ± SD over 5 training seeds. The full tables are in `exports/results_first_training_tables.md`, including the validation users, the regularization search, and the small same-gender groups. Raw values for every seed are in `exports/results_first_training.json`. The Bayesian model (proposal 3) is not included in this round.*
+*Updated 2026-12-05. This version adds metrics for ranking and calibration and fixes how the models handle new users. Reproduce it with `python scripts/train_first_models.py --seeds 5` (about 4 minutes). Numbers are the mean ± SD over 5 training seeds. The full tables are in `exports/results_first_training_tables.md`, including the validation users, the regularization search, and the small same-gender groups. Raw values for every seed are in `exports/results_first_training.json`.*
 
 ## Setup
 
@@ -98,5 +98,4 @@ There are about 8,200 held-out ratings and about 235 pairs rated both ways.
 
 1. Run a live simulation with the fixed two-tower model as the matcher, using the chosen config, and compare expected matches per 1,000 ratings against the random baseline's 4.14. This is the real test of success.
 2. Rate more pairs of test users in both directions (`scripts/build_test_pairs.py`, or a fresh split) to tighten the match and asymmetry numbers and replace the twice-used test set.
-3. Train the Bayesian model (proposal 3) and evaluate it with the same script and metrics.
-4. Before investing further in the GNN, test whether it helps users who have only a few ratings (for example 5 to 10), between the two settings measured here.
+3. Before investing further in the GNN, test whether it helps users who have only a few ratings (for example 5 to 10), between the two settings measured here.
