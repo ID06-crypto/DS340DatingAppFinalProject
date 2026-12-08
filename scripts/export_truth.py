@@ -5,7 +5,8 @@
 
 It uses the same settings as the server (APP_MAIN_DB, EXPORT_SALT, POSITIVE_THRESHOLD),
 and needs EXPORT_SALT, so that participant_ids match the admin downloads. It writes
-participants.csv, scores.csv, matrix.csv, and a README.txt describing every column. It
+participants.csv, profiles.csv, scores.csv,
+matrix.csv, and a README.txt describing every column. It
 only reads the database, and never overwrites an existing folder.
 """
 

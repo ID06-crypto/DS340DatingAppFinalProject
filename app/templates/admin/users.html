@@ -49,6 +49,7 @@
 <h2 id="saved-data">Saved data: the ground truth</h2>
 <p>Every score is stored in the database as it's given, so nothing here is lost when the page closes. To compare a model's predictions with what people actually thought, download the ground truth. Everyone in it has a <strong>participant id</strong>: a salted hash, never a name or email, stable for as long as <code>EXPORT_SALT</code> stays the same, and the same id the impressions export uses.</p>
 <ul>
+  <li><strong>profiles.csv</strong>: participant id and everything on each profile except the name, plus gender preferences.</li>
   <li><strong>participants.csv</strong>: participant id, gender, age band, and how many ratings each gave and received.</li>
   <li><strong>scores.csv</strong>: one row per rating, with rater id, target id, score from 0 to 1, and when.</li>
   <li><strong>matrix.csv</strong>: the whole grid of who likes whom: one row per rater, one column per person rated, blank where nobody has rated yet.</li>

@@ -64,6 +64,7 @@ class Person:
     participant_id: str | None = None  # Set when a salt is given.
     wants_best_match: bool = False  # Asked to see their best match after the study.
     interested_in: frozenset[str] = frozenset()  # Their private gender preferences.
+    clubs: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -104,7 +105,7 @@ class Insights:
 
 _PEOPLE = """
     SELECT p.user_id, p.gender, p.age, p.height_cm, p.school, p.major, p.job, p.looking_for,
-           p.religion, p.interests, COALESCE(c.opted_in, 0) AS wants_best_match
+           p.religion, p.interests, p.clubs, COALESCE(c.opted_in, 0) AS wants_best_match
     FROM profiles p
     JOIN accounts a ON a.user_id = p.user_id
     LEFT JOIN best_match_choices c ON c.account_id = a.account_id
@@ -140,6 +141,7 @@ def load(db_path: str | Path, positive_threshold: float, salt: str = "") -> Insi
             looking_for=r["looking_for"],
             religion=r["religion"],
             interests=json.loads(r["interests"]),
+            clubs=json.loads(r["clubs"]),
             participant_id=pseudonym(r["user_id"], salt) if salt else None,
             wants_best_match=bool(r["wants_best_match"]),
             interested_in=frozenset(wanted[r["user_id"]]),
@@ -444,13 +446,19 @@ def _interest_effect(ratings: list[Rated]) -> Effect:
 
 # Ground truth
 
-TRUTH_FILES = ("participants.csv", "scores.csv", "matrix.csv")
+TRUTH_FILES = ("participants.csv", "profiles.csv", "scores.csv", "matrix.csv")
+
+
+PROFILE_COLUMNS = ("participant_id", "gender", "age", "height_cm", "religion", "school", "major", "job",
+                   "interests", "clubs", "looking_for", "interested_in")
 
 
 def truth_tables(data: Insights) -> dict[str, list[list[Any]]]:
-    """The ground truth, as rows for three CSV files, keyed by participant_id.
+    """The ground truth, as rows for four CSV files, keyed by participant_id.
 
     participants.csv: one row per participant, with gender and age band only.
+    profiles.csv: one row per participant, with everything on their profile except their
+    name, plus their gender preferences. Lists are joined with "; ".
     scores.csv: one row per rating: rater_id, target_id, score from 0 to 1, and when.
     matrix.csv: one row per rater and one column per person rated, both in participant_id
     order. A blank cell means not rated yet, and the diagonal is always blank.
@@ -469,6 +477,11 @@ def truth_tables(data: Insights) -> dict[str, list[list[Any]]]:
         [p.participant_id, p.gender, age_band(p.age), given[p.user_id], received[p.user_id], int(p.wants_best_match)]
         for p in people
     ]
+    profiles = [list(PROFILE_COLUMNS)] + [
+        [p.participant_id, p.gender, p.age, p.height_cm, p.religion or "", p.school, p.major, p.job,
+         "; ".join(p.interests), "; ".join(p.clubs), p.looking_for, "; ".join(sorted(p.interested_in))]
+        for p in people
+    ]
     ordered = sorted(data.ratings, key=lambda r: (r.rater.participant_id, r.target.participant_id))
     score_rows = [["rater_id", "target_id", "score", "rated_at"]] + [
         [r.rater.participant_id, r.target.participant_id, f"{r.score:.6f}", r.rated_at or ""] for r in ordered
@@ -477,7 +490,7 @@ def truth_tables(data: Insights) -> dict[str, list[list[Any]]]:
     matrix = [["rater_id"] + ids] + [
         [a] + ["" if (a, b) not in scores else f"{scores[(a, b)]:.6f}" for b in ids] for a in ids
     ]
-    return {"participants.csv": participants, "scores.csv": score_rows, "matrix.csv": matrix}
+    return {"participants.csv": participants, "profiles.csv": profiles, "scores.csv": score_rows, "matrix.csv": matrix}
 
 
 def to_csv(rows: list[list[Any]]) -> str:
@@ -486,7 +499,8 @@ def to_csv(rows: list[list[Any]]) -> str:
     return output.getvalue()
 
 
-TRUTH_README = """Ground truth from the live study: who rated whom, and how much.
+TRUTH_README = """Ground truth from the live study: who rated whom, and how much,
+and what was on their profiles.
 
 Saved {saved_at} UTC. {people} participants, {ratings} ratings.
 
@@ -504,6 +518,11 @@ and score = (rating - 1) / 9. Scores aren't normalized per rater.
 
 participants.csv  participant_id, gender, age_band, ratings_given, ratings_received,
                   wants_best_match (1 if they asked to see their best match after the study)
+profiles.csv      participant_id, gender, age, height_cm, religion (blank if not given),
+                  school, major, job, interests, clubs, looking_for, interested_in
+                  (private gender preferences). Lists are separated by "; ". No names or
+                  emails, but people typed some of these fields themselves, and in a small
+                  group a profile can identify someone, so don't share this file.
 scores.csv        rater_id, target_id, score, rated_at (UTC, ISO 8601). One row per rating.
 matrix.csv        Rows are raters and columns are the people they rated, both by
                   participant_id. A blank cell means not rated yet. The diagonal is blank.
@@ -520,7 +539,7 @@ wants_best_match = 1 only, and upload a CSV with the columns participant_a,parti
 
 
 def truth_files(data: Insights) -> dict[str, str]:
-    """Every ground-truth file, by name, as text: the three CSVs and a README."""
+    """Every ground-truth file, by name, as text: the four CSVs and a README."""
     files = {name: to_csv(rows) for name, rows in truth_tables(data).items()}
     files["README.txt"] = TRUTH_README.format(
         saved_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),

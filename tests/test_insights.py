@@ -83,7 +83,7 @@ def test_truth_tables_are_keyed_by_participant_id_with_a_blank_diagonal(people: 
     participants = {row[0]: row for row in tables["participants.csv"][1:]}
     assert participants["id-W01"][1:] == ["woman", "21-23", 1, 1, 0]
     files = insights.truth_files(data)
-    assert set(files) == {"participants.csv", "scores.csv", "matrix.csv", "README.txt"}
+    assert set(files) == {"participants.csv", "profiles.csv", "scores.csv", "matrix.csv", "README.txt"}
     assert "2 ratings" in files["README.txt"] and "(rating - 1) / 9" in files["README.txt"]
 
 

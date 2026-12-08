@@ -405,7 +405,7 @@ Choices, uploads, and the reveal time are all audited. Pairs are stored in `best
 The point of the live study is a true record of how much each participant likes every other, to compare with what a model predicts. It's kept in three places:
 
 1. **The database.** Every rating is a row in the `ratings` table of `APP_MAIN_DB` (`data/live/main.db` locally), with `run_id = 'live'`, the rater's and target's user ids, the score from 0 to 1, and a timestamp. This is the source of truth, so back it up (see the hosting plan).
-2. **Downloads.** Admin → Users → "Download the ground truth" (`/admin/truth.zip`) gives `participants.csv`, `scores.csv`, `matrix.csv`, and a `README.txt` describing every column. Each download is audited.
+2. **Downloads.** Admin → Users → "Download the ground truth" (`/admin/truth.zip`) gives `participants.csv`, `profiles.csv` (everything on each profile except the name, plus gender preferences), `scores.csv`, `matrix.csv`, and a `README.txt` describing every column. Each download is audited.
 3. **Snapshots on disk.** `python scripts/export_truth.py` writes the same files to `data/live/exports/truth-<UTC time>/`, or to a folder you name. It needs the same `EXPORT_SALT` as the server, and never overwrites a folder.
 
 **Anonymized ids.** Files never contain names or emails. Each person is a `participant_id`: the first 16 hex characters of SHA-256 of `EXPORT_SALT:user_id`. It's stable as long as `EXPORT_SALT` doesn't change, so snapshots from different days line up, and it's the same id as `viewer` and `target` in the impressions export. Keep `EXPORT_SALT` secret and never change it during the study: with it and the database, ids can be traced to accounts, and without it, new files won't match old ones.

@@ -541,12 +541,17 @@ def test_ground_truth_download_matches_the_export_ids_and_leaves_out_names(env: 
     assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
     archive = zipfile.ZipFile(io.BytesIO(response.content))
     files = {name.split("/")[-1]: archive.read(name).decode() for name in archive.namelist()}
-    assert set(files) == {"participants.csv", "scores.csv", "matrix.csv", "README.txt"}
+    assert set(files) == {"participants.csv", "profiles.csv", "scores.csv", "matrix.csv", "README.txt"}
     for text in files.values():
         for secret in ("Alex", "Bea", "Cora", "@bu.edu", a_id, b_id, c_id):
             assert secret not in text, secret
     scores = list(csv.DictReader(io.StringIO(files["scores.csv"])))
     assert {r["score"] for r in scores} == {"0.888889"}  # Both rated 9: (9 - 1) / 9.
+    profiles = list(csv.DictReader(io.StringIO(files["profiles.csv"])))
+    assert {r["participant_id"] for r in profiles} == {r["rater_id"] for r in scores}
+    for r in profiles:
+        assert r["age"] and r["height_cm"] and r["school"] and r["major"] and r["interests"] and r["interested_in"]
+        assert "name" not in r and "email" not in r
     export_ids = {r["viewer"] for r in csv.DictReader(io.StringIO(admin.get("/admin/export.csv").text))}
     assert {r["rater_id"] for r in scores} == export_ids  # The same ids as the impressions export.
     matrix = list(csv.reader(io.StringIO(files["matrix.csv"])))
@@ -565,7 +570,7 @@ def test_export_truth_script_saves_a_dated_snapshot(env: Env, tmp_path: Path) ->
     root = Path(__file__).resolve().parent.parent
     done = subprocess.run([sys.executable, str(root / "scripts" / "export_truth.py"), str(folder)], env=environment, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    assert sorted(p.name for p in folder.iterdir()) == ["README.txt", "matrix.csv", "participants.csv", "scores.csv"]
+    assert sorted(p.name for p in folder.iterdir()) == ["README.txt", "matrix.csv", "participants.csv", "profiles.csv", "scores.csv"]
     assert "2 participants, 2 ratings" in done.stdout
     again = subprocess.run([sys.executable, str(root / "scripts" / "export_truth.py"), str(folder)], env=environment, capture_output=True, text=True)
     assert again.returncode != 0  # It never overwrites a snapshot.
