@@ -46,6 +46,7 @@ import types
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
@@ -82,7 +83,13 @@ GRID_SEEDS = 2
 # Data
 
 
-def load_profiles() -> list[PublicProfile]:
+class TrainingProfile(PublicProfile):
+    """A profile plus who they're interested in, which these models use as a feature."""
+
+    interested_in: Literal["men", "women"]
+
+
+def load_profiles() -> list[TrainingProfile]:
     conn = sqlite3.connect(f"file:{MAIN_DB}?mode=ro", uri=True)
     rows = conn.execute(
         "select p.user_id, name, age, height_cm, religion, school, major, job, interests, clubs,"
@@ -90,7 +97,7 @@ def load_profiles() -> list[PublicProfile]:
     ).fetchall()
     conn.close()
     return [
-        PublicProfile(
+        TrainingProfile(
             user_id=r[0], name=r[1], age=r[2], height_cm=r[3], religion=r[4], school=r[5], major=r[6],
             job=r[7], interests=json.loads(r[8]), clubs=json.loads(r[9]), gender=r[10],
             interested_in=PLURAL[r[12]], looking_for=r[11],
