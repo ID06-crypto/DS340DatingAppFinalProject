@@ -66,7 +66,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from matching import Matcher, PublicView, is_compatible  # noqa: E402
+from matching import Matcher, PublicView  # noqa: E402
 from models import PublicProfile, Rating  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -363,7 +363,13 @@ class AsymmetricScorer:
                 model.eval()
                 with torch.no_grad():
                     emb = model.embed(self.x, train_graph)
-                    val_loss = F.binary_cross_entropy_with_logits(model.pair_logits(emb, val_src, val_dst), val_y).item()
+                    val_logits = model.pair_logits(emb, val_src, val_dst)
+                    val_loss = F.binary_cross_entropy_with_logits(val_logits, val_y).item()
+                    # RMSE of the scores, for reporting only. On training ratings it's measured
+                    # without dropout, with every training rating in the GNN's graph.
+                    train_pred = torch.sigmoid(model.pair_logits(emb, src[train], dst[train]))
+                    record["train_rmse"] = (train_pred - y[train]).pow(2).mean().sqrt().item()
+                    record["val_rmse"] = (torch.sigmoid(val_logits) - val_y).pow(2).mean().sqrt().item()
                 record["val_bce"] = val_loss
                 if val_loss < best_loss - 1e-5:
                     best_loss, bad_epochs = val_loss, 0
@@ -465,7 +471,6 @@ class TwoTowerMatcher(Matcher):
         self._use_observed_reverse = use_observed_reverse
 
         self._scorer: AsymmetricScorer | None = None
-        self._compatible: dict[str, list[str]] = {}
         self._run_ratings: list[Triple] = []
         self._received: dict[str, dict[str, float]] = defaultdict(dict)  # target -> {rater: score}
         self._like: np.ndarray | None = None  # [i, j] = P(i -> j)
@@ -477,10 +482,6 @@ class TwoTowerMatcher(Matcher):
     def _setup(self, view: PublicView) -> None:
         profiles = view.list_profiles()
         self._scorer = AsymmetricScorer(profiles, self._config, use_gnn=self.use_gnn)
-        for user in profiles:
-            self._compatible[user.user_id] = sorted(
-                p.user_id for p in profiles if p.user_id != user.user_id and is_compatible(user, p)
-            )
         self._maybe_retrain(force=True)
 
     def _all_ratings(self) -> list[Triple]:
@@ -506,8 +507,8 @@ class TwoTowerMatcher(Matcher):
     def next_profile(self, user_id: str, view: PublicView) -> str | None:
         if self._scorer is None:
             self._setup(view)
-        seen = view.already_rated(user_id)
-        candidates = [c for c in self._compatible[user_id] if c not in seen]
+        # The eligible pool applies gender preferences and leaves out anyone already rated.
+        candidates = view.eligible_candidates(user_id)
         if not candidates:
             return None
         if self._like is None or self._rng.random() < self._explore:

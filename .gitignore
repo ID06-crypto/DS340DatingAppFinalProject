@@ -25,3 +25,6 @@ data/live/
 
 # Read-only snapshots of agent data
 archive/
+
+# Ground truth from the live study: real participants' ratings and profiles. Don't share.
+evaluation/ground-truth/
